@@ -289,10 +289,37 @@ const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, char => ({ "
   const panel = (title,body) => `<section class="panel"><h2 class="panel-title">${title}</h2>${body}</section>`;
   const table = (headers,rows) => `<div class="table-wrap"><table><thead><tr>${headers.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows || `<tr><td colspan="${headers.length}">Nenhum registro encontrado.</td></tr>`}</tbody></table></div>`;
   const action = (store,id) => `<td><div class="table-actions"><button class="icon-btn" data-wf-edit="${store}" data-id="${id}" title="Editar">✎</button><button class="icon-btn" data-wf-delete="${store}" data-id="${id}" title="Excluir">×</button></div></td>`;
-  async function periodGetOrCreate(ano,tipo,numero){
-    const periods=await all('periodo_letivo'); let p=periods.find(x=>x.ano===ano && x.tipo===tipo && (x.numero??null)===(numero??null));
-    if(!p){const id=await repo().add('periodo_letivo',{ano,tipo,numero});p=await get('periodo_letivo',id);} return p;
-  }
+    async function periodGetOrCreate(ano, tipo, numero) {
+     return repo().obterOuCriarPeriodo(ano, tipo, numero);
+}
+function configurarNumeroPeriodo(tipoId, numeroId) {
+    const tipo = document.getElementById(tipoId);
+    const numero = document.getElementById(numeroId);
+
+    const limites = {
+        ano: 0,
+        semestre: 2,
+        trimestre: 3,
+        bimestre: 4
+    };
+
+    function atualizar() {
+        const anual = tipo.value === "ano";
+
+        numero.min = anual ? 0 : 1;
+        numero.max = limites[tipo.value];
+        numero.readOnly = anual;
+
+        if (anual) {
+            numero.value = 0;
+        } else if (+numero.value < 1 || +numero.value > +numero.max) {
+            numero.value = 1;
+        }
+    }
+
+    tipo.addEventListener("change", atualizar);
+    atualizar();
+}
   async function renderAssociation(){
     const anterior = { curso: $('#wf-ac-course')?.value, curriculo: $('#wf-ac-curr')?.value, disciplina: $('#wf-ac-disc')?.value, periodo: $('#wf-ac-period')?.value };
     const [courses,currs,discs,links]=await Promise.all(['curso','curriculo','disciplina','disciplina_curriculo'].map(all));
@@ -359,8 +386,9 @@ const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, char => ({ "
     };
     selecao.addEventListener('change', atualizarSelecao);
     atualizarSelecao();
+    configurarNumeroPeriodo('wf-gi-type', 'wf-gi-num');
     registrarEnvio($('#wf-gen-ing'), async () => {
-      const year=+$('#wf-gi-year').value,type=$('#wf-gi-type').value,num=+$('#wf-gi-num').value;if(type==='ano'&&num!==1)throw Error('Para período anual, use número 1.');const selecionados=new Map(ativos.map(c=>[c.id,[...selecao.querySelectorAll(`input[name="wf-gi-${c.id}"]:checked`)].map(x=>+x.value)]));if(![...selecionados.values()].some(turnos=>turnos.length))throw Error('Selecione ao menos um turno.');const p=await periodGetOrCreate(year,type,num);let created=0;const novas=[];for(const c of currs.filter(x=>x.situacao!=='inativo')){const chosen=selecionados.get(c.id)||[];for(const tid of chosen){const same=existing.filter(x=>x.curriculo_id===c.id&&x.periodo_id===p.id).concat(novas.filter(x=>x.curriculo_id===c.id&&x.periodo_id===p.id));const next=Math.max(0,...same.map(x=>x.numero||0))+1;novas.push({curriculo_id:c.id,periodo_id:p.id,turno_id:tid,numero:next,situacao:'ativo'});created++;}}await repo().transacao(async t=>{for(const registro of novas)await t.salvar('turma_ingressante',registro);});await atualizarAposSalvar(renderGenerateIngressantes, `${created} turma(s) ingressante(s) gerada(s).`);
+      const year=+$('#wf-gi-year').value,type=$('#wf-gi-type').value,num=+$('#wf-gi-num').value;if(type==='ano'&&num!==0)throw Error('Para período anual, use número 0.');const selecionados=new Map(ativos.map(c=>[c.id,[...selecao.querySelectorAll(`input[name="wf-gi-${c.id}"]:checked`)].map(x=>+x.value)]));if(![...selecionados.values()].some(turnos=>turnos.length))throw Error('Selecione ao menos um turno.');const p=await periodGetOrCreate(year,type,num);let created=0;const novas=[];for(const c of currs.filter(x=>x.situacao!=='inativo')){const chosen=selecionados.get(c.id)||[];for(const tid of chosen){const same=existing.filter(x=>x.curriculo_id===c.id&&x.periodo_id===p.id).concat(novas.filter(x=>x.curriculo_id===c.id&&x.periodo_id===p.id));const next=Math.max(0,...same.map(x=>x.numero||0))+1;novas.push({curriculo_id:c.id,periodo_id:p.id,turno_id:tid,numero:next,situacao:'ativo'});created++;}}await repo().transacao(async t=>{for(const registro of novas)await t.salvar('turma_ingressante',registro);});await atualizarAposSalvar(renderGenerateIngressantes, `${created} turma(s) ingressante(s) gerada(s).`);
     });
   }
   async function renderTurmas(){
@@ -376,6 +404,7 @@ const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, char => ({ "
     const [turmas,periods,ings,currs]=await Promise.all(['turma','periodo_letivo','turma_ingressante','curriculo'].map(all));
     const body=`<form id="wf-gen-t" class="data-form"><div class="form-grid"><div class="field"><label>Ano</label><input id="wf-gt-year" type="number" min="1900" value="${new Date().getFullYear()}" required></div><div class="field"><label>Tipo</label><select id="wf-gt-type"><option value="semestre">Semestre</option><option value="ano">Ano</option><option value="trimestre">Trimestre</option><option value="bimestre">Bimestre</option></select></div><div class="field"><label>Número</label><input id="wf-gt-num" type="number" min="1" value="1" required></div><div class="field"><label>Período anterior</label><select id="wf-gt-prev" required>${opts(periods,'id',labelPeriodo)}</select></div></div><div class="form-actions"><button type="submit" class="btn btn-primary">Gerar turmas do período</button></div></form>`;
     shell('gerar-turmas','Gerar turmas em período letivo','Avance as turmas para o período seguinte, respeitando o limite curricular.',panel('Parâmetros de geração',body)+panel('Turmas do período gerado',table(['Turma','Período letivo','Fase'],turmas.filter(t=>t.periodo_id===periodo_gerado).map(t=>`<tr><td>${escapeHtml(t.numero)}</td><td>${escapeHtml(labelPeriodo(periods.find(p=>p.id===t.periodo_id)))}</td><td>${escapeHtml(t.fase)}</td></tr>`).join(''))));
+    configurarNumeroPeriodo('wf-gt-type', 'wf-gt-num');
     registrarEnvio($('#wf-gen-t'), async () => {
       const prev=periods.find(p=>p.id===+$('#wf-gt-prev').value);const next=await periodGetOrCreate(+$('#wf-gt-year').value,$('#wf-gt-type').value,+$('#wf-gt-num').value);let created=0,skipped=0;const novas=[];for(const t of turmas.filter(x=>x.periodo_id===prev.id)){const ing=ings.find(x=>x.id===t.ingressante_id),cur=currs.find(x=>x.id===ing?.curriculo_id);if(!cur||t.fase>=Number(cur.total_periodos||0)){skipped++;continue;}const exists=turmas.some(x=>x.ingressante_id===t.ingressante_id&&x.periodo_id===next.id);if(exists){skipped++;continue;}novas.push({ingressante_id:t.ingressante_id,periodo_id:next.id,numero:t.numero,fase:t.fase+1});created++;}await repo().transacao(async t=>{for(const registro of novas)await t.salvar('turma',registro);});await atualizarAposSalvar(() => renderGenerateTurmas(next.id), `${created} turma(s) gerada(s); ${skipped} ignorada(s) por limite ou duplicidade.`);
     });

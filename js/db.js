@@ -21,7 +21,17 @@
         curriculo_turno: { rotulo: "turno do currículo", campos: { curriculo_id: fk("curriculo", { dono: true }), turno_id: fk("turno", { dono: true }) }, indices: [{ campos: ["curriculo_id", "turno_id"], unico: true }] },
         disciplina: { rotulo: "disciplina", campos: { codigo: texto({ unico: true }), nome: texto(), aulas_semana: numero({ opcional: true, minimo: 0 }), total_aulas: numero({ opcional: true, minimo: 0 }), area_id: fk("area_academica", { opcional: true }) } },
         disciplina_curriculo: { rotulo: "disciplina do currículo", campos: { disciplina_id: fk("disciplina", { dono: true }), curriculo_id: fk("curriculo", { dono: true }), periodo: numero({ opcional: true, inteiro: true, minimo: 0 }) }, indices: [{ campos: ["disciplina_id", "curriculo_id", "periodo"], unico: true }] },
-        periodo_letivo: { rotulo: "período letivo", campos: { ano: numero({ inteiro: true, minimo: 1900 }), tipo: opcao(["ano", "semestre", "trimestre", "bimestre"], { opcional: true }), numero: numero({ opcional: true, inteiro: true, positivo: true }) }, indices: [{ campos: ["ano", "tipo", "numero"], unico: true }] },
+      periodo_letivo: {
+    rotulo: "período letivo",
+    campos: {
+        ano: numero({ inteiro: true, minimo: 1900 }),
+        tipo: opcao(["ano", "semestre", "trimestre", "bimestre"]),
+        numero: numero({ inteiro: true, minimo: 0 })
+    },
+    indices: [
+        { campos: ["ano", "tipo", "numero"], unico: true }
+    ]
+},
         turma_ingressante: { rotulo: "turma ingressante", campos: { curriculo_id: fk("curriculo"), periodo_id: fk("periodo_letivo", { opcional: true }), turno_id: fk("turno", { opcional: true }), numero: numero({ opcional: true, inteiro: true, positivo: true }), situacao: texto({ opcional: true }) }, indices: [{ campos: ["curriculo_id", "periodo_id", "turno_id", "numero"], unico: true }] },
         turma: { rotulo: "turma", campos: { ingressante_id: fk("turma_ingressante"), periodo_id: fk("periodo_letivo"), numero: numero({ opcional: true, inteiro: true, positivo: true }), fase: numero({ opcional: true, inteiro: true, minimo: 0 }) }, indices: [{ campos: ["ingressante_id", "periodo_id", "numero"], unico: true }] },
         oferta_disciplina_turma: { rotulo: "oferta de disciplina", campos: { turma_id: fk("turma"), disciplina_curriculo_id: fk("disciplina_curriculo"), situacao: texto({ opcional: true }) }, indices: [{ campos: ["turma_id", "disciplina_curriculo_id"], unico: true }] },
@@ -29,6 +39,32 @@
         professor_oferta_disciplina_turma: { rotulo: "alocação de professor", campos: { professor_id: fk("professor", { dono: true }), oferta_id: fk("oferta_disciplina_turma", { dono: true }), aulas: numero({ opcional: true, minimo: 0 }) }, indices: [{ campos: ["professor_id", "oferta_id"], unico: true }] }
     };
     const obter = async (t, tabela, id) => id == null ? null : t.get(tabela, Number(id));
+    esquema.periodo_letivo.antesDeSalvar = async (t, r, anterior) => {
+    const limites = {
+        ano: 0,
+        semestre: 2,
+        trimestre: 3,
+        bimestre: 4
+    };
+
+    if (r.tipo === "ano") {
+        if (r.numero !== 0) {
+            throw new Error("O número do período anual deve ser zero.");
+        }
+    } else if (r.numero < 1 || r.numero > limites[r.tipo]) {
+        throw new Error(`Informe um número entre 1 e ${limites[r.tipo]}.`);
+    }
+
+    const periodos = await t.all("periodo_letivo");
+
+    if (r.tipo === "ano" && periodos.some(p =>
+        p.id !== anterior?.id &&
+        p.ano === r.ano &&
+        p.tipo === "ano"
+    )) {
+        throw new Error(`Já existe um período letivo anual para ${r.ano}.`);
+    }
+};
     esquema.curriculo.antesDeSalvar = async (t, r) => {
         if (!await obter(t, "curso", r.curso_id)) throw new Error("Todo currículo precisa estar vinculado a um curso válido.");
         if (!Array.isArray(r.turnos) || !r.turnos.length) throw new Error("Selecione ao menos um turno para o currículo.");
@@ -324,6 +360,35 @@
     }
 
     const repository = {
+        obterOuCriarPeriodo: (ano, tipo, numero) => withTransaction(async context => {
+    const registro = normalizeRecord("periodo_letivo", { ano, tipo, numero });
+    const periodos = await context.all("periodo_letivo");
+
+    const encontrados = periodos.filter(p =>
+        p.ano === registro.ano &&
+        p.tipo === registro.tipo &&
+        (tipo === "ano" || p.numero === registro.numero)
+    );
+
+    if (encontrados.length > 1) {
+        throw new Error("Existem períodos letivos duplicados. Corrija os registros antes de continuar.");
+    }
+
+    const existente = encontrados[0];
+
+    await esquema.periodo_letivo.antesDeSalvar(context, registro, existente);
+
+    if (existente) {
+        if (tipo === "ano" && existente.numero !== 0) {
+            existente.numero = 0;
+            await saveInContext(context, "periodo_letivo", existente, true);
+        }
+        return existente;
+    }
+
+    const id = await saveInContext(context, "periodo_letivo", registro, false);
+    return { ...registro, id };
+}),
         all: async store => { const db = await openDatabase(); return requestResult(db.transaction(store, "readonly").objectStore(store).getAll()); },
         get: async (store, id) => { const db = await openDatabase(); return (await requestResult(db.transaction(store, "readonly").objectStore(store).get(Number(id)))) || null; },
         add: (store, record) => save(store, record, false),
