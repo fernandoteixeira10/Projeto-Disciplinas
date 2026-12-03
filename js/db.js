@@ -98,9 +98,36 @@
         if (r.periodo == null || !Number.isInteger(Number(r.periodo)) || Number(r.periodo) < 0) throw new Error("Informe um período curricular válido (zero ou maior).");
         if (curriculo.total_periodos != null && r.periodo > curriculo.total_periodos) throw new Error("O período da disciplina ultrapassa o total de períodos do currículo.");
     };
+    async function validarPeriodicidade(t, curriculo, periodo_id) {
+    const periodo = await obter(t, "periodo_letivo", periodo_id);
+
+    if (!periodo) {
+        throw new Error("Selecione um período letivo válido.");
+    }
+
+    const tipos = {
+        anual: "ano",
+        semestral: "semestre",
+        trimestral: "trimestre",
+        bimestral: "bimestre"
+    };
+
+    const esperado = tipos[curriculo.periodicidade_curricular];
+
+    if (!esperado) {
+        throw new Error("O currículo não possui uma periodicidade curricular válida.");
+    }
+
+    if (periodo.tipo !== esperado) {
+        throw new Error(
+            "O período letivo selecionado é incompatível com a periodicidade curricular."
+        );
+    }
+}
     esquema.turma_ingressante.antesDeSalvar = async (t, r) => {
         const curriculo = await obter(t, "curriculo", r.curriculo_id);
         if (!curriculo) throw new Error("Currículo da turma ingressante não encontrado.");
+        await validarPeriodicidade(t, curriculo, r.periodo_id);
         if (r.turno_id != null && Array.isArray(curriculo.turnos) && !curriculo.turnos.map(String).includes(String(r.turno_id))) {
             const turno = await obter(t, "turno", r.turno_id);
             const sigla = turno?.sigla;
@@ -111,6 +138,8 @@
         const ingresso = await obter(t, "turma_ingressante", r.ingressante_id);
         if (!ingresso) throw new Error("Turma ingressante não encontrada.");
         const curriculo = await obter(t, "curriculo", ingresso.curriculo_id);
+        if (!curriculo) throw new Error("Currículo da turma não encontrado.");
+         await validarPeriodicidade(t, curriculo, r.periodo_id);
         if (r.fase != null && (r.fase < 0 || (curriculo?.total_periodos != null && r.fase > curriculo.total_periodos))) throw new Error("A fase da turma precisa estar entre zero e o total de períodos do currículo.");
     };
     esquema.oferta_disciplina_turma.antesDeSalvar = async (t, r) => {
