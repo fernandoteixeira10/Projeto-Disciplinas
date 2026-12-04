@@ -388,7 +388,103 @@ function configurarNumeroPeriodo(tipoId, numeroId) {
     atualizarSelecao();
     configurarNumeroPeriodo('wf-gi-type', 'wf-gi-num');
     registrarEnvio($('#wf-gen-ing'), async () => {
-      const year=+$('#wf-gi-year').value,type=$('#wf-gi-type').value,num=+$('#wf-gi-num').value;if(type==='ano'&&num!==0)throw Error('Para período anual, use número 0.');const selecionados=new Map(ativos.map(c=>[c.id,[...selecao.querySelectorAll(`input[name="wf-gi-${c.id}"]:checked`)].map(x=>+x.value)]));if(![...selecionados.values()].some(turnos=>turnos.length))throw Error('Selecione ao menos um turno.');const p=await periodGetOrCreate(year,type,num);let created=0;const novas=[];for(const c of currs.filter(x=>x.situacao!=='inativo')){const chosen=selecionados.get(c.id)||[];for(const tid of chosen){const same=existing.filter(x=>x.curriculo_id===c.id&&x.periodo_id===p.id).concat(novas.filter(x=>x.curriculo_id===c.id&&x.periodo_id===p.id));const next=Math.max(0,...same.map(x=>x.numero||0))+1;novas.push({curriculo_id:c.id,periodo_id:p.id,turno_id:tid,numero:next,situacao:'ativo'});created++;}}await repo().transacao(async t=>{for(const registro of novas)await t.salvar('turma_ingressante',registro);});await atualizarAposSalvar(renderGenerateIngressantes, `${created} turma(s) ingressante(s) gerada(s).`);
+const year = +$('#wf-gi-year').value;
+const type = $('#wf-gi-type').value;
+const num = +$('#wf-gi-num').value;
+
+if (type === 'ano' && num !== 0) {
+    throw Error('Para período anual, use número 0.');
+}
+
+const selecionados = new Map(
+    ativos.map(c => [
+        c.id,
+        [...selecao.querySelectorAll(
+            `input[name="wf-gi-${c.id}"]:checked`
+        )].map(x => +x.value)
+    ])
+);
+
+if (![...selecionados.values()].some(turnos => turnos.length)) {
+    throw Error('Selecione ao menos um turno.');
+}
+
+const p = await periodGetOrCreate(year, type, num);
+let created = 0;
+
+await repo().transacao(async t => {
+    const curriculos = await t.all('curriculo');
+    const ingressantes = await t.all('turma_ingressante');
+    const turmas = await t.all('turma');
+
+    for (const c of curriculos.filter(x => x.situacao !== 'inativo')) {
+        const chosen = selecionados.get(c.id) || [];
+
+        const idsCurriculos = new Set(
+            curriculos
+                .filter(x => x.curso_id === c.curso_id)
+                .map(x => x.id)
+        );
+
+        for (const tid of chosen) {
+            const ingressantesCurso = ingressantes.filter(
+                x => idsCurriculos.has(x.curriculo_id)
+            );
+
+            const idsIngressantes = new Set(
+                ingressantesCurso.map(x => x.id)
+            );
+
+            const numerosIngressantes = ingressantesCurso
+                .filter(x => x.periodo_id === p.id)
+                .map(x => x.numero || 0);
+
+            const numerosTurmas = turmas
+                .filter(x =>
+                    idsIngressantes.has(x.ingressante_id) &&
+                    x.periodo_id === p.id
+                )
+                .map(x => x.numero || 0);
+
+            const next = Math.max(
+                0,
+                ...numerosIngressantes,
+                ...numerosTurmas
+            ) + 1;
+
+            const registro = {
+                curriculo_id: c.id,
+                periodo_id: p.id,
+                turno_id: tid,
+                numero: next,
+                situacao: 'ativo'
+            };
+
+            const ingressante_id = await t.salvar(
+                'turma_ingressante', registro
+            );
+
+            const turma = {
+                ingressante_id,
+                periodo_id: p.id,
+                numero: next,
+                fase: 1
+            };
+
+            const turma_id = await t.salvar('turma', turma);
+
+            ingressantes.push({ ...registro, id: ingressante_id });
+            turmas.push({ ...turma, id: turma_id });
+
+            created++;
+        }
+    }
+});
+
+await atualizarAposSalvar(
+    renderGenerateIngressantes,
+    `${created} turma(s) ingressante(s) e ${created} turma(s) de fase 1 geradas.`
+);
     });
   }
   async function renderTurmas(){
@@ -406,7 +502,100 @@ function configurarNumeroPeriodo(tipoId, numeroId) {
     shell('gerar-turmas','Gerar turmas em período letivo','Avance as turmas para o período seguinte, respeitando o limite curricular.',panel('Parâmetros de geração',body)+panel('Turmas do período gerado',table(['Turma','Período letivo','Fase'],turmas.filter(t=>t.periodo_id===periodo_gerado).map(t=>`<tr><td>${escapeHtml(t.numero)}</td><td>${escapeHtml(labelPeriodo(periods.find(p=>p.id===t.periodo_id)))}</td><td>${escapeHtml(t.fase)}</td></tr>`).join(''))));
     configurarNumeroPeriodo('wf-gt-type', 'wf-gt-num');
     registrarEnvio($('#wf-gen-t'), async () => {
-      const prev=periods.find(p=>p.id===+$('#wf-gt-prev').value);const next=await periodGetOrCreate(+$('#wf-gt-year').value,$('#wf-gt-type').value,+$('#wf-gt-num').value);let created=0,skipped=0;const novas=[];for(const t of turmas.filter(x=>x.periodo_id===prev.id)){const ing=ings.find(x=>x.id===t.ingressante_id),cur=currs.find(x=>x.id===ing?.curriculo_id);if(!cur||t.fase>=Number(cur.total_periodos||0)){skipped++;continue;}const exists=turmas.some(x=>x.ingressante_id===t.ingressante_id&&x.periodo_id===next.id);if(exists){skipped++;continue;}novas.push({ingressante_id:t.ingressante_id,periodo_id:next.id,numero:t.numero,fase:t.fase+1});created++;}await repo().transacao(async t=>{for(const registro of novas)await t.salvar('turma',registro);});await atualizarAposSalvar(() => renderGenerateTurmas(next.id), `${created} turma(s) gerada(s); ${skipped} ignorada(s) por limite ou duplicidade.`);
+const prev = periods.find(
+    p => p.id === +$('#wf-gt-prev').value
+);
+
+if (!prev) {
+    throw Error('Selecione o período anterior.');
+}
+
+const next = await periodGetOrCreate(
+    +$('#wf-gt-year').value,
+    $('#wf-gt-type').value,
+    +$('#wf-gt-num').value
+);
+
+let created = 0;
+let skipped = 0;
+
+await repo().transacao(async tx => {
+    const turmasAtuais = await tx.all('turma');
+    const ingressantes = await tx.all('turma_ingressante');
+    const curriculos = await tx.all('curriculo');
+
+    const anteriores = turmasAtuais.filter(
+        x => x.periodo_id === prev.id
+    );
+
+    for (const t of anteriores) {
+        const ing = ingressantes.find(
+            x => x.id === t.ingressante_id
+        );
+
+        const cur = curriculos.find(
+            x => x.id === ing?.curriculo_id
+        );
+
+        if (!cur || t.fase >= Number(cur.total_periodos || 0)) {
+            skipped++;
+            continue;
+        }
+
+        const exists = turmasAtuais.some(
+            x => x.ingressante_id === t.ingressante_id &&
+                 x.periodo_id === next.id
+        );
+
+        if (exists) {
+            skipped++;
+            continue;
+        }
+
+        const idsCurriculos = new Set(
+            curriculos
+                .filter(x => x.curso_id === cur.curso_id)
+                .map(x => x.id)
+        );
+
+        const idsIngressantes = new Set(
+            ingressantes
+                .filter(x => idsCurriculos.has(x.curriculo_id))
+                .map(x => x.id)
+        );
+
+        const numerosUsados = turmasAtuais
+            .filter(x =>
+                idsIngressantes.has(x.ingressante_id) &&
+                x.periodo_id === next.id
+            )
+            .map(x => x.numero);
+
+        let numero = t.numero;
+
+        if (!Number.isInteger(numero) || numero < 1 ||
+            numerosUsados.includes(numero)) {
+            numero = Math.max(0, ...numerosUsados) + 1;
+        }
+
+        const registro = {
+            ingressante_id: t.ingressante_id,
+            periodo_id: next.id,
+            numero,
+            fase: t.fase + 1
+        };
+
+        const id = await tx.salvar('turma', registro);
+
+        turmasAtuais.push({ ...registro, id });
+        created++;
+    }
+});
+
+await atualizarAposSalvar(
+    () => renderGenerateTurmas(next.id),
+    `${created} turma(s) gerada(s); ${skipped} ignorada(s) por limite ou duplicidade.`
+);
     });
   }
   async function renderOffers(){

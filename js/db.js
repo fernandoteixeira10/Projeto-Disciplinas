@@ -32,8 +32,8 @@
         { campos: ["ano", "tipo", "numero"], unico: true }
     ]
 },
-        turma_ingressante: { rotulo: "turma ingressante", campos: { curriculo_id: fk("curriculo"), periodo_id: fk("periodo_letivo", { opcional: true }), turno_id: fk("turno", { opcional: true }), numero: numero({ opcional: true, inteiro: true, positivo: true }), situacao: texto({ opcional: true }) }, indices: [{ campos: ["curriculo_id", "periodo_id", "turno_id", "numero"], unico: true }] },
-        turma: { rotulo: "turma", campos: { ingressante_id: fk("turma_ingressante"), periodo_id: fk("periodo_letivo"), numero: numero({ opcional: true, inteiro: true, positivo: true }), fase: numero({ opcional: true, inteiro: true, minimo: 0 }) }, indices: [{ campos: ["ingressante_id", "periodo_id", "numero"], unico: true }] },
+turma_ingressante: { rotulo: "turma ingressante", campos: { curriculo_id: fk("curriculo"), periodo_id: fk("periodo_letivo", { opcional: true }), turno_id: fk("turno", { opcional: true }), numero: numero({ opcional: true, inteiro: true, positivo: true }), situacao: texto({ opcional: true }) }, indices: [{ campos: ["curriculo_id", "periodo_id", "turno_id", "numero"], unico: true }] },
+turma: { rotulo: "turma", campos: { ingressante_id: fk("turma_ingressante"), periodo_id: fk("periodo_letivo"), numero: numero({ opcional: true, inteiro: true, positivo: true }), fase: numero({ opcional: true, inteiro: true, minimo: 0 }) }, indices: [{ campos: ["ingressante_id", "periodo_id", "numero"], unico: true }] },
         oferta_disciplina_turma: { rotulo: "oferta de disciplina", campos: { turma_id: fk("turma"), disciplina_curriculo_id: fk("disciplina_curriculo"), situacao: texto({ opcional: true }) }, indices: [{ campos: ["turma_id", "disciplina_curriculo_id"], unico: true }] },
         professor: { rotulo: "professor", campos: { nome: texto(), sobrenome: texto(), nome_abreviado: texto(), email: texto({ unico: true }), area_id: fk("area_academica", { opcional: true }), horas_min: numero({ opcional: true, minimo: 0 }), horas_max: numero({ opcional: true, minimo: 0 }), horas_med: numero({ opcional: true, minimo: 0 }), observacoes: texto({ opcional: true }) } },
         professor_oferta_disciplina_turma: { rotulo: "alocação de professor", campos: { professor_id: fk("professor", { dono: true }), oferta_id: fk("oferta_disciplina_turma", { dono: true }), aulas: numero({ opcional: true, minimo: 0 }) }, indices: [{ campos: ["professor_id", "oferta_id"], unico: true }] }
@@ -123,23 +123,67 @@
             "O período letivo selecionado é incompatível com a periodicidade curricular."
         );
     }
+}   
+    async function validarNumeroTurma(t, tabela, curriculo, r, anterior) {
+    if (!Number.isInteger(r.numero) || r.numero < 1) {
+        throw new Error("Informe um número de turma válido.");
+    }
+
+    const curriculos = await t.all("curriculo");
+
+    const idsCurriculos = new Set(
+        curriculos
+            .filter(c => c.curso_id === curriculo.curso_id)
+            .map(c => c.id)
+    );
+
+    const registros = await t.all(tabela);
+
+    let idsIngressantes = new Set();
+
+    if (tabela === "turma") {
+        const ingressantes = await t.all("turma_ingressante");
+
+        idsIngressantes = new Set(
+            ingressantes
+                .filter(i => idsCurriculos.has(i.curriculo_id))
+                .map(i => i.id)
+        );
+    }
+
+    const duplicado = registros.some(item => {
+        const mesmoCurso = tabela === "turma_ingressante"
+            ? idsCurriculos.has(item.curriculo_id)
+            : idsIngressantes.has(item.ingressante_id);
+
+        return item.id !== anterior?.id &&
+            mesmoCurso &&
+            item.periodo_id === r.periodo_id &&
+            item.numero === r.numero;
+    });
+
+    if (duplicado) {
+        throw new Error(
+            `Já existe uma turma de número ${r.numero} para este curso neste período letivo.`
+        );
+    }
 }
-    esquema.turma_ingressante.antesDeSalvar = async (t, r) => {
+    esquema.turma_ingressante.antesDeSalvar = async (t, r,anterior) => {
         const curriculo = await obter(t, "curriculo", r.curriculo_id);
         if (!curriculo) throw new Error("Currículo da turma ingressante não encontrado.");
-        await validarPeriodicidade(t, curriculo, r.periodo_id);
+        await validarNumeroTurma(t, "turma_ingressante", curriculo, r, anterior);
         if (r.turno_id != null && Array.isArray(curriculo.turnos) && !curriculo.turnos.map(String).includes(String(r.turno_id))) {
             const turno = await obter(t, "turno", r.turno_id);
             const sigla = turno?.sigla;
             if (!curriculo.turnos.map(String).includes(String(sigla))) throw new Error("O turno selecionado não está habilitado no currículo.");
         }
     };
-    esquema.turma.antesDeSalvar = async (t, r) => {
+    esquema.turma.antesDeSalvar = async (t, r,anterior) => {
         const ingresso = await obter(t, "turma_ingressante", r.ingressante_id);
         if (!ingresso) throw new Error("Turma ingressante não encontrada.");
         const curriculo = await obter(t, "curriculo", ingresso.curriculo_id);
         if (!curriculo) throw new Error("Currículo da turma não encontrado.");
-         await validarPeriodicidade(t, curriculo, r.periodo_id);
+         await validarNumeroTurma(t, "turma", curriculo, r, anterior);
         if (r.fase != null && (r.fase < 0 || (curriculo?.total_periodos != null && r.fase > curriculo.total_periodos))) throw new Error("A fase da turma precisa estar entre zero e o total de períodos do currículo.");
     };
     esquema.oferta_disciplina_turma.antesDeSalvar = async (t, r) => {
@@ -208,7 +252,8 @@
                     const atualizarIndices = () => {
                         const leitura = store.getAll();
                         leitura.onsuccess = () => {
-                            try {
+                            try {    
+                                 
                                 for (const index of indexDefinitions(table)) {
                                     if (index.unique) {
                                         const campos = Array.isArray(index.keyPath) ? index.keyPath : [index.keyPath];
