@@ -360,24 +360,94 @@ function configurarNumeroPeriodo(tipoId, numeroId) {
   async function renderIngressantes(){
     const [items,currs,periods,turnos,courses]=await Promise.all(['turma_ingressante','curriculo','periodo_letivo','turno','curso'].map(all));
     const body=`<form id="wf-ing" class="data-form"><div class="form-grid"><div class="field"><label>Currículo</label><select id="wf-ing-cur" required>${opts(currs,'id',c=>`${courses.find(x=>x.id===c.curso_id)?.nome||'Curso'} — ${c.curriculo_label||'Currículo'}`)}</select></div><div class="field"><label>Período de ingresso</label><select id="wf-ing-period" required>${opts(periods,'id',labelPeriodo)}</select></div><div class="field"><label>Turno</label><select id="wf-ing-turn" required>${opts(turnos,'id',t=>t.nome)}</select></div><div class="field"><label>Número</label><input id="wf-ing-num" type="number" min="1" required></div><div class="field"><label>Situação</label><select id="wf-ing-status"><option value="ativo">Ativa</option><option value="inativo">Inativa</option></select></div></div><div class="form-actions"><button type="submit" class="btn btn-primary">Cadastrar turma ingressante</button></div></form>`;
-    shell('ingressantes','Turmas ingressantes','Gerencie as turmas de ingresso por currículo, período e turno.',panel('Cadastrar turma ingressante',body)+panel('Registros cadastrados',table(['Curso / currículo','Período','Turno','Número','Situação','Ações'],items.map(x=>{const c=currs.find(y=>y.id===x.curriculo_id),cu=courses.find(y=>y.id===c?.curso_id),p=periods.find(y=>y.id===x.periodo_id),t=turnos.find(y=>y.id===x.turno_id);return `<tr><td>${escapeHtml(cu?.nome)} — ${escapeHtml(c?.curriculo_label||'Currículo')}</td><td>${escapeHtml(labelPeriodo(p))}</td><td>${escapeHtml(t?.nome)}</td><td>${x.numero}</td><td>${escapeHtml(x.situacao)}</td>${action('turma_ingressante',x.id)}</tr>`}).join(''))));
+    shell('ingressantes','Turmas ingressantes','Gerencie as turmas de ingresso por currículo, período e turno.',panel('Cadastrar turma ingressante',body)+panel('Registros cadastrados',table(['Curso / currículo','Ingresso','Turno','Número','Situação','Ações'],items.map(x=>{const c=currs.find(y=>y.id===x.curriculo_id),cu=courses.find(y=>y.id===c?.curso_id),p=periods.find(y=>y.id===x.periodo_id),t=turnos.find(y=>y.id===x.turno_id);return `<tr><td>${escapeHtml(cu?.nome)} — ${escapeHtml(c?.curriculo_label||'Currículo')}</td><td>${escapeHtml(labelPeriodo(p))}</td><td>${escapeHtml(t?.nome)}</td><td>${x.numero}</td><td>${escapeHtml(x.situacao)}</td>${action('turma_ingressante',x.id)}</tr>`}).join(''))));
     registrarEnvio($('#wf-ing'), async () => {
       await repo().add('turma_ingressante',{curriculo_id:+$('#wf-ing-cur').value,periodo_id:+$('#wf-ing-period').value,turno_id:+$('#wf-ing-turn').value,numero:+$('#wf-ing-num').value,situacao:$('#wf-ing-status').value});await atualizarAposSalvar(renderIngressantes, 'Turma ingressante cadastrada.');
     });
   }
+  function configurarRadiosPeriodo() {
+    const tipo = $('#wf-gi-type');
+    const numero = $('#wf-gi-num');
+    const info = $('#wf-gi-num-info');
+    const radios = document.querySelectorAll(
+        'input[name="wf-gi-radio"]'
+    );
+
+    const limites = {
+        ano: 0,
+        semestre: 2,
+        trimestre: 3,
+        bimestre: 4
+    };
+
+    function atualizar() {
+        const limite = limites[tipo.value];
+
+        if (limite === 0) {
+            numero.value = '0';
+            info.textContent = 'Período anual: número 0.';
+        } else {
+            if (+numero.value < 1 || +numero.value > limite) {
+                numero.value = '1';
+            }
+
+            info.textContent = '';
+        }
+
+        radios.forEach(radio => {
+            radio.disabled = +radio.value > limite;
+            radio.checked = !radio.disabled &&
+                radio.value === numero.value;
+        });
+    }
+
+    tipo.addEventListener('change', atualizar);
+
+    radios.forEach(radio => {
+        radio.addEventListener('change', () => {
+            if (radio.checked && !radio.disabled) {
+                numero.value = radio.value;
+            }
+        });
+    });
+
+    atualizar();
+}
   async function renderGenerateIngressantes(){
     const [currs,turnos,courses,periods,existing]=await Promise.all(['curriculo','turno','curso','periodo_letivo','turma_ingressante'].map(all));
-    const body=`<form id="wf-gen-ing" class="data-form"><div class="form-grid"><div class="field"><label>Ano</label><input id="wf-gi-year" type="number" min="1900" value="${new Date().getFullYear()}" required></div><div class="field"><label>Periodicidade</label><select id="wf-gi-type"><option value="ano">Ano</option><option value="semestre">Semestre</option><option value="trimestre">Trimestre</option><option value="bimestre">Bimestre</option></select></div><div class="field"><label>Número do período</label><input id="wf-gi-num" type="number" min="1" value="1" required></div></div><div id="wf-gi-options"></div><div class="form-actions"><button type="submit" class="btn btn-primary">Gerar turmas ingressantes</button></div></form>`;
+    const body=`<form id="wf-gen-ing" class="data-form"><div class="form-grid"><div class="field"><label>Ano</label><input id="wf-gi-year" type="number" min="1900" value="${new Date().getFullYear()}" required></div><div class="field"><label>Periodicidade Curricular</label><select id="wf-gi-type"><option value="ano">Ano</option><option value="semestre">Semestre</option><option value="trimestre">Trimestre</option><option value="bimestre">Bimestre</option></select></div><div class="field"><label>Número do período</label><input id="wf-gi-num" type="hidden" value="0">
+
+<div class="check-row" role="group" aria-label="Número do período">
+    <label>
+        <input type="radio" name="wf-gi-radio" value="1"> 1
+    </label>
+    <label>
+        <input type="radio" name="wf-gi-radio" value="2"> 2
+    </label>
+    <label>
+        <input type="radio" name="wf-gi-radio" value="3"> 3
+    </label>
+    <label>
+        <input type="radio" name="wf-gi-radio" value="4"> 4
+    </label>
+</div>
+<small id="wf-gi-num-info"></small></div></div><div id="wf-gi-options"></div><div class="form-actions"><button type="submit" class="btn btn-primary">Gerar turmas ingressantes</button></div></form>`;
     shell('gerar-ingressantes','Gerar turmas ingressantes','Crie turmas de ingresso para currículos ativos e turnos selecionados.',panel('Período de ingresso e seleção',body));
     const ativos = currs.filter(c => c.situacao !== 'inativo');
     const linhas = ativos.map(c => {
       const curso = courses.find(x => x.id === c.curso_id);
       const disponiveis = turnos.filter(t => (c.turnos || []).includes(t.sigla) || !(c.turnos || []).length);
       const opcoes = disponiveis.map(t => `<label class="turno-opcao"><input type="checkbox" name="wf-gi-${c.id}" value="${t.id}"><span>${escapeHtml(t.nome)}</span></label>`).join('');
-      return `<tr><td><strong>${escapeHtml(curso?.nome || 'Curso')}</strong></td><td>${escapeHtml(c.ano_inicial ?? c.curriculo_label ?? 'Sem previsão')}</td><td><div class="turnos-opcoes">${opcoes || '<span class="selecao-ajuda">Nenhum turno disponível</span>'}</div></td></tr>`;
+return `<tr>
+    <td><strong>${escapeHtml(curso?.nome || 'Curso')}</strong></td>
+    <td>${escapeHtml(c.ano_inicial ?? c.curriculo_label ?? 'Sem previsão')}</td>
+    <td>${escapeHtml(c.periodicidade_ingresso || '—')}</td>
+    <td>${escapeHtml(c.periodicidade_curricular || '—')}</td>
+    <td><div class="turnos-opcoes">${opcoes || '<span class="selecao-ajuda">Nenhum turno disponível</span>'}</div></td>
+</tr>`;
     }).join('');
     const selecao = $('#wf-gi-options');
-    selecao.innerHTML = `<div class="selecao-curriculos"><h3>Seleção de currículos e turnos</h3><p class="selecao-ajuda">Selecione os turnos para os quais deseja gerar turmas ingressantes.</p>${table(['Curso','Currículo','Turnos disponíveis'], linhas || '<tr><td colspan="3">Cadastre currículos ativos antes de gerar turmas.</td></tr>')}<p class="selecao-ajuda" id="wf-gi-count" aria-live="polite">0 turno(s) selecionado(s)</p></div>`;
+    selecao.innerHTML = `<div class="selecao-curriculos"><h3>Seleção de currículos e turnos</h3><p class="selecao-ajuda">Selecione os turnos para os quais deseja gerar turmas ingressantes.</p>${table(['Curso','Currículo','Periodicidade do Ingresso','Periodicidade Curricular','Turnos disponíveis'], linhas || '<tr><td colspan="5">Cadastre currículos ativos antes de gerar turmas.</td></tr>')}<p class="selecao-ajuda" id="wf-gi-count" aria-live="polite">0 turno(s) selecionado(s)</p></div>`;
     const atualizarSelecao = () => {
       const total = selecao.querySelectorAll('input:checked').length;
       selecao.querySelector('#wf-gi-count').textContent = `${total} turno(s) selecionado(s)`;
@@ -386,7 +456,7 @@ function configurarNumeroPeriodo(tipoId, numeroId) {
     };
     selecao.addEventListener('change', atualizarSelecao);
     atualizarSelecao();
-    configurarNumeroPeriodo('wf-gi-type', 'wf-gi-num');
+    configurarRadiosPeriodo();
     registrarEnvio($('#wf-gen-ing'), async () => {
 const year = +$('#wf-gi-year').value;
 const type = $('#wf-gi-type').value;

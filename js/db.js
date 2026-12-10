@@ -171,6 +171,7 @@ turma: { rotulo: "turma", campos: { ingressante_id: fk("turma_ingressante"), per
     esquema.turma_ingressante.antesDeSalvar = async (t, r,anterior) => {
         const curriculo = await obter(t, "curriculo", r.curriculo_id);
         if (!curriculo) throw new Error("Currículo da turma ingressante não encontrado.");
+        await validarPeriodicidade(t, curriculo, r.periodo_id);
         await validarNumeroTurma(t, "turma_ingressante", curriculo, r, anterior);
         if (r.turno_id != null && Array.isArray(curriculo.turnos) && !curriculo.turnos.map(String).includes(String(r.turno_id))) {
             const turno = await obter(t, "turno", r.turno_id);
@@ -183,6 +184,7 @@ turma: { rotulo: "turma", campos: { ingressante_id: fk("turma_ingressante"), per
         if (!ingresso) throw new Error("Turma ingressante não encontrada.");
         const curriculo = await obter(t, "curriculo", ingresso.curriculo_id);
         if (!curriculo) throw new Error("Currículo da turma não encontrado.");
+         await validarPeriodicidade(t, curriculo, r.periodo_id);
          await validarNumeroTurma(t, "turma", curriculo, r, anterior);
         if (r.fase != null && (r.fase < 0 || (curriculo?.total_periodos != null && r.fase > curriculo.total_periodos))) throw new Error("A fase da turma precisa estar entre zero e o total de períodos do currículo.");
     };
