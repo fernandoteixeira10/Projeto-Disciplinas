@@ -21,6 +21,13 @@ const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, char => ({ "
         const definition = definitions[pageKey];
         const tbody = root.querySelector("[id^='table-holder-'] tbody");
         if (!definition || !tbody) return;
+        const cabecalho = tbody.closest("table").querySelector("thead tr");
+
+if (cabecalho && !Array.from(cabecalho.cells).some(th => th.textContent.trim() === "ID")) {
+    const th = document.createElement("th");
+    th.textContent = "ID";
+    cabecalho.insertBefore(th, cabecalho.lastElementChild);
+}
         const rows = records.map(record => {
             const cells = definition.columns.map((column, index) => {
                 const value = escapeHtml(column === "periodo_inicial" && record.semestre_inicial === 0 ? `${record.ano_inicial} / Ano inteiro` : record[column] ?? (column.startsWith("horas_") ? "—" : ""));
@@ -28,10 +35,10 @@ const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, char => ({ "
                 if (pageKey === "cursos" && index === 1) return `<td><a class="curso-link" href="#curriculos?curso_id=${record.id}" title="Consultar currículos deste curso">${value}</a></td>`;
                 return `<td>${value}</td>`;
             }).join("");
-            if (pageKey === "cursos") return `<tr>${cells}<td><a class="curriculo-add" href="#form-curriculo?curso_id=${record.id}">＋ Adicionar currículo</a></td><td><div class="table-actions"><button class="icon-btn edit" type="button" data-action="edit" data-id="${record.id}" title="Editar curso" aria-label="Editar curso">✎</button><button class="icon-btn curso-delete" type="button" data-action="delete" data-id="${record.id}" title="Excluir curso" aria-label="Excluir curso">×</button></div></td></tr>`;
-            return `<tr>${cells}<td><div class="table-actions"><button class="icon-btn edit" type="button" data-action="edit" data-id="${record.id}" title="Editar" aria-label="Editar">✎</button><button class="icon-btn" type="button" data-action="delete" data-id="${record.id}" title="Excluir" aria-label="Excluir">×</button></div></td></tr>`;
+            if (pageKey === "cursos") return `<tr>${cells}<td><a class="curriculo-add" href="#form-curriculo?curso_id=${record.id}">＋ Adicionar currículo</a></td><td>${record.id}</td><td><div class="table-actions"><button class="icon-btn edit" type="button" data-action="edit" data-id="${record.id}" title="Editar curso" aria-label="Editar curso">✎</button><button class="icon-btn curso-delete" type="button" data-action="delete" data-id="${record.id}" title="Excluir curso" aria-label="Excluir curso">×</button></div></td></tr>`;
+            return `<tr>${cells}<td>${record.id}</td><td><div class="table-actions"><button class="icon-btn edit" type="button" data-action="edit" data-id="${record.id}" title="Editar" aria-label="Editar">✎</button><button class="icon-btn" type="button" data-action="delete" data-id="${record.id}" title="Excluir" aria-label="Excluir">×</button></div></td></tr>`;
         }).join("");
-        tbody.innerHTML = rows || `<tr><td colspan="${definition.columns.length + (pageKey === "cursos" ? 2 : 1)}">Nenhum registro cadastrado.</td></tr>`;
+        tbody.innerHTML = rows || `<tr><td colspan="${definition.columns.length + (pageKey === "cursos" ? 3 : 2)}">Nenhum registro cadastrado.</td></tr>`;
         const count = root.querySelector("[id^='table-holder-'] .muted");
         if (count) count.textContent = `Mostrando ${records.length} registro(s).`;
     }
@@ -328,7 +335,7 @@ function configurarNumeroPeriodo(tipoId, numeroId) {
     const course=$('#wf-ac-course'), curr=$('#wf-ac-curr'), disc=$('#wf-ac-disc'), per=$('#wf-ac-period');
     const renderList = () => {
       const selected = links.filter(x=>currs.some(c=>c.id===x.curriculo_id&&String(c.curso_id)===course.value)&&(!curr.value||String(x.curriculo_id)===curr.value));
-    $('#wf-assoc-list').innerHTML=panel('Disciplinas vinculadas',table(['Disciplina','Curso / currículo','Período','Ações'],selected.map(x=>{const d=discs.find(y=>y.id===x.disciplina_id),c=currs.find(y=>y.id===x.curriculo_id),cu=courses.find(y=>y.id===c?.curso_id);return `<tr><td>${escapeHtml(d?.codigo)} — ${escapeHtml(d?.nome)}</td><td>${escapeHtml(cu?.nome)} / ${escapeHtml(c?.curriculo_label||'Currículo')}</td><td>${x.periodo===0?'Sem período fixo':x.periodo}</td>${action('disciplina_curriculo',x.id)}</tr>`}).join('')));
+    $('#wf-assoc-list').innerHTML=panel('Disciplinas vinculadas',table(['Disciplina','Curso / currículo','Período','ID','Ações'],selected.map(x=>{const d=discs.find(y=>y.id===x.disciplina_id),c=currs.find(y=>y.id===x.curriculo_id),cu=courses.find(y=>y.id===c?.curso_id);return `<tr><td>${escapeHtml(d?.codigo)} — ${escapeHtml(d?.nome)}</td><td>${escapeHtml(cu?.nome)} / ${escapeHtml(c?.curriculo_label||'Currículo')}</td><td>${x.periodo===0?'Sem período fixo':x.periodo}<td>${x.id}</td>${action('disciplina_curriculo',x.id)}</tr>`}).join('')));
     };
     const fillPeriods = () => {
       const c=currs.find(x=>String(x.id)===curr.value);
@@ -360,7 +367,32 @@ function configurarNumeroPeriodo(tipoId, numeroId) {
   async function renderIngressantes(){
     const [items,currs,periods,turnos,courses]=await Promise.all(['turma_ingressante','curriculo','periodo_letivo','turno','curso'].map(all));
     const body=`<form id="wf-ing" class="data-form"><div class="form-grid"><div class="field"><label>Currículo</label><select id="wf-ing-cur" required>${opts(currs,'id',c=>`${courses.find(x=>x.id===c.curso_id)?.nome||'Curso'} — ${c.curriculo_label||'Currículo'}`)}</select></div><div class="field"><label>Período de ingresso</label><select id="wf-ing-period" required>${opts(periods,'id',labelPeriodo)}</select></div><div class="field"><label>Turno</label><select id="wf-ing-turn" required>${opts(turnos,'id',t=>t.nome)}</select></div><div class="field"><label>Número</label><input id="wf-ing-num" type="number" min="1" required></div><div class="field"><label>Situação</label><select id="wf-ing-status"><option value="ativo">Ativa</option><option value="inativo">Inativa</option></select></div></div><div class="form-actions"><button type="submit" class="btn btn-primary">Cadastrar turma ingressante</button></div></form>`;
-    shell('ingressantes','Turmas ingressantes','Gerencie as turmas de ingresso por currículo, período e turno.',panel('Cadastrar turma ingressante',body)+panel('Registros cadastrados',table(['Curso / currículo','Ingresso','Turno','Número','Situação','Ações'],items.map(x=>{const c=currs.find(y=>y.id===x.curriculo_id),cu=courses.find(y=>y.id===c?.curso_id),p=periods.find(y=>y.id===x.periodo_id),t=turnos.find(y=>y.id===x.turno_id);return `<tr><td>${escapeHtml(cu?.nome)} — ${escapeHtml(c?.curriculo_label||'Currículo')}</td><td>${escapeHtml(labelPeriodo(p))}</td><td>${escapeHtml(t?.nome)}</td><td>${x.numero}</td><td>${escapeHtml(x.situacao)}</td>${action('turma_ingressante',x.id)}</tr>`}).join(''))));
+   const linhasIngressantes = items.map(x => {
+    const c = currs.find(y => y.id === x.curriculo_id);
+    const cu = courses.find(y => y.id === c?.curso_id);
+    const p = periods.find(y => y.id === x.periodo_id);
+    const t = turnos.find(y => y.id === x.turno_id);
+
+    return `<tr>
+        <td>${escapeHtml(cu?.nome)} — ${escapeHtml(c?.curriculo_label || 'Currículo')}</td>
+        <td>${escapeHtml(cu?.nivel?.toUpperCase() || 'Não informado')}</td>
+        <td>${escapeHtml(labelPeriodo(p))}</td>
+        <td>${escapeHtml(t?.nome)}</td>
+        <td>${x.numero}</td>
+        <td>${escapeHtml(x.situacao)}</td>
+        <td>${x.id}</td>
+        ${action('turma_ingressante', x.id)}
+    </tr>`;
+}).join('');
+
+shell('ingressantes', 'Turmas ingressantes',
+    'Gerencie as turmas de ingresso por currículo, período e turno.',
+    panel('Cadastrar turma ingressante', body) +
+    panel('Registros cadastrados', table(
+        ['Curso / currículo', 'Nível do curso', 'Ingresso', 'Turno', 'Número', 'Situação', 'ID', 'Ações'],
+        linhasIngressantes
+    ))
+);
     registrarEnvio($('#wf-ing'), async () => {
       await repo().add('turma_ingressante',{curriculo_id:+$('#wf-ing-cur').value,periodo_id:+$('#wf-ing-period').value,turno_id:+$('#wf-ing-turn').value,numero:+$('#wf-ing-num').value,situacao:$('#wf-ing-status').value});await atualizarAposSalvar(renderIngressantes, 'Turma ingressante cadastrada.');
     });
@@ -443,11 +475,12 @@ return `<tr>
     <td>${escapeHtml(c.ano_inicial ?? c.curriculo_label ?? 'Sem previsão')}</td>
     <td>${escapeHtml(c.periodicidade_ingresso || '—')}</td>
     <td>${escapeHtml(c.periodicidade_curricular || '—')}</td>
+     <td>${c.id}</td>
     <td><div class="turnos-opcoes">${opcoes || '<span class="selecao-ajuda">Nenhum turno disponível</span>'}</div></td>
 </tr>`;
     }).join('');
     const selecao = $('#wf-gi-options');
-    selecao.innerHTML = `<div class="selecao-curriculos"><h3>Seleção de currículos e turnos</h3><p class="selecao-ajuda">Selecione os turnos para os quais deseja gerar turmas ingressantes.</p>${table(['Curso','Currículo','Periodicidade do Ingresso','Periodicidade Curricular','Turnos disponíveis'], linhas || '<tr><td colspan="5">Cadastre currículos ativos antes de gerar turmas.</td></tr>')}<p class="selecao-ajuda" id="wf-gi-count" aria-live="polite">0 turno(s) selecionado(s)</p></div>`;
+    selecao.innerHTML = `<div class="selecao-curriculos"><h3>Seleção de currículos e turnos</h3><p class="selecao-ajuda">Selecione os turnos para os quais deseja gerar turmas ingressantes.</p>${table(['Curso','Currículo','Periodicidade do Ingresso','Periodicidade Curricular','ID','Turnos disponíveis'], linhas || '<tr><td colspan="6">Cadastre currículos ativos antes de gerar turmas.</td></tr>')}<p class="selecao-ajuda" id="wf-gi-count" aria-live="polite">0 turno(s) selecionado(s)</p></div>`;
     const atualizarSelecao = () => {
       const total = selecao.querySelectorAll('input:checked').length;
       selecao.querySelector('#wf-gi-count').textContent = `${total} turno(s) selecionado(s)`;
@@ -558,18 +591,60 @@ await atualizarAposSalvar(
     });
   }
   async function renderTurmas(){
-    const [items,ings,periods,currs,courses,turnos]=await Promise.all(['turma','turma_ingressante','periodo_letivo','curriculo','curso','turno'].map(all));
-    const rows=items.map(x=>{const ing=ings.find(y=>y.id===x.ingressante_id),c=currs.find(y=>y.id===ing?.curriculo_id),cu=courses.find(y=>y.id===c?.curso_id),p=periods.find(y=>y.id===x.periodo_id),t=turnos.find(y=>y.id===ing?.turno_id);return `<tr><td>T${String(x.numero||1).padStart(2,'0')}</td><td>${escapeHtml(cu?.nome)}</td><td>${escapeHtml(labelPeriodo(p))}</td><td>${x.fase}</td><td>${escapeHtml(t?.nome)}</td>${action('turma',x.id)}</tr>`}).join('');
-    const body=`<form id="wf-turma" class="data-form"><div class="form-grid"><div class="field"><label>Turma ingressante</label><select id="wf-t-ing" required>${opts(ings,'id',i=>`${courses.find(x=>x.id===currs.find(c=>c.id===i.curriculo_id)?.curso_id)?.nome||''} — ${turnos.find(t=>t.id===i.turno_id)?.nome||''} #${i.numero}`)}</select></div><div class="field"><label>Período letivo</label><select id="wf-t-period" required>${opts(periods,'id',labelPeriodo)}</select></div><div class="field"><label>Número da turma</label><input id="wf-t-num" type="number" min="1" value="1" required></div><div class="field"><label>Período curricular</label><input id="wf-t-phase" type="number" min="0" required></div></div><div class="form-actions"><button type="submit" class="btn btn-primary">Cadastrar turma</button></div></form>`;
-    shell('turmas-periodo','Turmas em período letivo','Consulte e cadastre as turmas vinculadas a períodos letivos.',panel('Cadastrar turma',body)+panel('Turmas cadastradas',table(['Turma','Curso','Período letivo','Período curricular','Turno','Ações'],rows)));
+const [items,ings,periods,currs,courses,turnos]=await Promise.all(['turma','turma_ingressante','periodo_letivo','curriculo','curso','turno'].map(all));
+  const rows = items.map(x => {
+    const ing = ings.find(y => y.id === x.ingressante_id);
+    const c = currs.find(y => y.id === ing?.curriculo_id);
+    const cu = courses.find(y => y.id === c?.curso_id);
+    const p = periods.find(y => y.id === x.periodo_id);
+    const t = turnos.find(y => y.id === ing?.turno_id);
+    const ingresso = periods.find(y => y.id === ing?.periodo_id);
+
+    return `<tr>
+        <td>T${String(x.numero || 1).padStart(2, '0')}</td>
+        <td>${escapeHtml(cu?.nome)}</td>
+        <td>${escapeHtml(labelPeriodo(ingresso))} — Nº ${escapeHtml(ing?.numero ?? '—')}</td>
+        <td>${escapeHtml(labelPeriodo(p))}</td>
+        <td>${x.fase}</td>
+        <td>${escapeHtml(t?.nome)}</td>
+        <td>${escapeHtml(x.numero)}</td>
+        <td>${x.id}</td>
+        ${action('turma', x.id)}
+    </tr>`;
+}).join('');
+const body=`<form id="wf-turma" class="data-form"><div class="form-grid"><div class="field"><label>Turma ingressante</label><select id="wf-t-ing" required>${opts(ings,'id',i=>`${courses.find(x=>x.id===currs.find(c=>c.id===i.curriculo_id)?.curso_id)?.nome||''} — ${turnos.find(t=>t.id===i.turno_id)?.nome||''} #${i.numero}`)}</select></div><div class="field"><label>Período letivo</label><select id="wf-t-period" required>${opts(periods,'id',labelPeriodo)}</select></div><div class="field"><label>Número da turma</label><input id="wf-t-num" type="number" min="1" value="1" required></div><div class="field"><label>Período curricular</label><input id="wf-t-phase" type="number" min="0" required></div></div><div class="form-actions"><button type="submit" class="btn btn-primary">Cadastrar turma</button></div></form>`;
+    shell('turmas-periodo','Turmas em período letivo','Consulte e cadastre as turmas vinculadas a períodos letivos.',panel('Cadastrar turma',body)+panel('Turmas cadastradas',table(['Turma','Curso','Ingresso','Período letivo','Período curricular','Turno','Número','ID','Ações']
+        ,rows)));
     registrarEnvio($('#wf-turma'), async () => {
-      const ingressante_id=+$('#wf-t-ing').value, fase=+$('#wf-t-phase').value, periodo_id=+$('#wf-t-period').value, numero=+$('#wf-t-num').value;await repo().add('turma',{ingressante_id,periodo_id,numero,fase});await atualizarAposSalvar(renderTurmas, 'Turma cadastrada.');
+      const ingressante_id=+$('#wf-t-ing').value, fase=+$('#wf-t-phase').value, periodo_id=+$('#wf-t-period').value, numero=+$('#wf-t-num').value;await repo().add('turma',{ingressante_id,periodo_id,numero,fase});await atualizarAposSalvar(async () => {
+    await renderTurmas();
+
+    $('#wf-t-ing').value = String(ingressante_id);
+    $('#wf-t-period').value = String(periodo_id);
+    $('#wf-t-num').value = String(numero);
+    $('#wf-t-phase').value = String(fase);
+}, 'Turma cadastrada.');
     });
   }
   async function renderGenerateTurmas(periodo_gerado = null){
     const [turmas,periods,ings,currs]=await Promise.all(['turma','periodo_letivo','turma_ingressante','curriculo'].map(all));
     const body=`<form id="wf-gen-t" class="data-form"><div class="form-grid"><div class="field"><label>Ano</label><input id="wf-gt-year" type="number" min="1900" value="${new Date().getFullYear()}" required></div><div class="field"><label>Tipo</label><select id="wf-gt-type"><option value="semestre">Semestre</option><option value="ano">Ano</option><option value="trimestre">Trimestre</option><option value="bimestre">Bimestre</option></select></div><div class="field"><label>Número</label><input id="wf-gt-num" type="number" min="1" value="1" required></div><div class="field"><label>Período anterior</label><select id="wf-gt-prev" required>${opts(periods,'id',labelPeriodo)}</select></div></div><div class="form-actions"><button type="submit" class="btn btn-primary">Gerar turmas do período</button></div></form>`;
-    shell('gerar-turmas','Gerar turmas em período letivo','Avance as turmas para o período seguinte, respeitando o limite curricular.',panel('Parâmetros de geração',body)+panel('Turmas do período gerado',table(['Turma','Período letivo','Fase'],turmas.filter(t=>t.periodo_id===periodo_gerado).map(t=>`<tr><td>${escapeHtml(t.numero)}</td><td>${escapeHtml(labelPeriodo(periods.find(p=>p.id===t.periodo_id)))}</td><td>${escapeHtml(t.fase)}</td></tr>`).join(''))));
+   shell(
+    'gerar-turmas',
+    'Gerar turmas em período letivo',
+    'Avance as turmas para o período seguinte, respeitando o limite curricular.',
+    panel('Parâmetros de geração', body) +
+    panel('Turmas do período gerado', table(
+        ['Turma','Período letivo','Fase','ID'],
+        turmas.filter(t => t.periodo_id === periodo_gerado)
+            .map(t => `<tr>
+                <td>${escapeHtml(t.numero)}</td>
+                <td>${escapeHtml(labelPeriodo(periods.find(p => p.id === t.periodo_id)))}</td>
+                <td>${escapeHtml(t.fase)}</td>
+                <td>${t.id}</td>
+            </tr>`).join('')
+    ))
+);
     configurarNumeroPeriodo('wf-gt-type', 'wf-gt-num');
     registrarEnvio($('#wf-gen-t'), async () => {
 const prev = periods.find(
@@ -669,31 +744,81 @@ await atualizarAposSalvar(
     });
   }
   async function renderOffers(){
-    const [turmas,ings,currs,periods,links,discs,courses,offers]=await Promise.all(['turma','turma_ingressante','curriculo','periodo_letivo','disciplina_curriculo','disciplina','curso','oferta_disciplina_turma'].map(all));
-    const periodOptions=periods.map(p=>`<label class="turno-opcao"><input type="checkbox" name="wf-off-period" value="${p.id}"> ${escapeHtml(labelPeriodo(p))}</label>`).join('');
-    const rows=offers.map(o=>{const t=turmas.find(x=>x.id===o.turma_id),dc=links.find(x=>x.id===o.disciplina_curriculo_id),d=discs.find(x=>x.id===dc?.disciplina_id),p=periods.find(x=>x.id===t?.periodo_id);return `<tr><td>${escapeHtml(d?.codigo)} — ${escapeHtml(d?.nome)}</td><td>${t?.numero||''}</td><td>${escapeHtml(labelPeriodo(p))}</td><td>${escapeHtml(o.situacao||'ativa')}</td>${action('oferta_disciplina_turma',o.id)}</tr>`}).join('');
-    shell('ofertas','Ofertar disciplinas às turmas','Gere ofertas automaticamente para períodos curriculares regulares ou cadastre manualmente disciplinas de período 0.',panel('Gerar ofertas por período letivo',`<form id="wf-off-gen"><div class="turnos-opcoes">${periodOptions}</div><div class="form-actions"><button type="submit" class="btn btn-primary">Gerar ofertas regulares</button></div></form>`)+panel('Oferta manual — período curricular 0',`<form id="wf-off-manual"><div class="form-grid"><div class="field"><label>Turma</label><select id="wf-off-turma" required>${opts(turmas,'id',t=>{const i=ings.find(x=>x.id===t.ingressante_id),c=currs.find(x=>x.id===i?.curriculo_id),cu=courses.find(x=>x.id===c?.curso_id),p=periods.find(x=>x.id===t.periodo_id);return `${cu?.nome||''} — Turma ${t.numero} — ${labelPeriodo(p)}`})}</select></div><div class="field"><label>Disciplina de período 0</label><select id="wf-off-link" required>${opts(links.filter(x=>x.periodo===0),'id',x=>{const d=discs.find(y=>y.id===x.disciplina_id);return `${d?.codigo||''} — ${d?.nome||''}`})}</select></div></div><div class="form-actions"><button type="submit" class="btn btn-primary">Cadastrar oferta manual</button></div></form>`)+panel('Ofertas cadastradas',table(['Disciplina','Turma','Período letivo','Situação','Ações'],rows)));
-    registrarEnvio($('#wf-off-gen'), async () => {
+    const [turmas,ings,currs,periods,links,discs,courses,offers,turnos] = await Promise.all(
+    ['turma','turma_ingressante','curriculo','periodo_letivo','disciplina_curriculo','disciplina','curso','oferta_disciplina_turma','turno'].map(all)
+);
+   const periodOptions=periods.map(p=>`<label class="turno-opcao"><input type="checkbox" name="wf-off-period" value="${p.id}"> ${escapeHtml(labelPeriodo(p))}</label>`).join('');
+   const rows = offers.map(o => {
+    const t = turmas.find(x => x.id === o.turma_id);
+    const dc = links.find(x => x.id === o.disciplina_curriculo_id);
+    const d = discs.find(x => x.id === dc?.disciplina_id);
+    const p = periods.find(x => x.id === t?.periodo_id);
+    const ing = ings.find(x => x.id === t?.ingressante_id);
+    const cur = currs.find(x => x.id === ing?.curriculo_id);
+    const curso = courses.find(x => x.id === cur?.curso_id);
+    const turno = turnos.find(x => x.id === ing?.turno_id);
+
+    return `<tr>
+        <td>${escapeHtml(curso?.nome || '—')}</td>
+        <td>${escapeHtml(d?.codigo)} - ${escapeHtml(d?.nome)}</td>
+        <td>${escapeHtml(t?.numero)} / ${escapeHtml(turno?.nome || '—')}</td>
+        <td>${escapeHtml(labelPeriodo(p))}</td>
+        <td>${escapeHtml(t?.fase ?? '—')}</td>
+        <td>${o.id}</td>
+        ${action('oferta_disciplina_turma',o.id)}
+    </tr>`;
+}).join('');
+   shell('ofertas','Ofertar disciplinas às turmas','Gere ofertas automaticamente para períodos curriculares regulares ou cadastre manualmente disciplinas de qualquer período curricular.',panel('Gerar ofertas por período letivo',`<form id="wf-off-gen"><div class="turnos-opcoes">${periodOptions}</div><div class="form-actions"><button type="submit" class="btn btn-primary">Gerar ofertas regulares</button></div></form>`)+panel('Oferta manual',`<form id="wf-off-manual"><div class="form-grid"><div class="field"><label>Turma</label><select id="wf-off-turma" required>${opts(turmas,'id',t=>{const i=ings.find(x=>x.id===t.ingressante_id),c=currs.find(x=>x.id===i?.curriculo_id),cu=courses.find(x=>x.id===c?.curso_id),p=periods.find(x=>x.id===t.periodo_id);return `${cu?.nome||''} — Turma ${t.numero} — ${labelPeriodo(p)}`})}</select></div><div class="field"><label>Disciplina</label><select id="wf-off-link" required>${opts([],'id',x=>{const d=discs.find(y=>y.id===x.disciplina_id);return `${d?.codigo||''} — ${d?.nome||''}`})}</select></div></div><div class="form-actions"><button type="submit" class="btn btn-primary">Cadastrar oferta manual</button></div></form>`)+panel('Ofertas cadastradas',table(['Curso','Disciplina','Turma','Período Letivo','Período Curricular','ID','Ações'],rows)));
+   const turmaOferta = $('#wf-off-turma');
+const disciplinaOferta = $('#wf-off-link');
+
+function atualizarDisciplinasOferta() {
+    const turma = turmas.find(
+        t => t.id === Number(turmaOferta.value)
+    );
+
+    const ingresso = ings.find(
+        i => i.id === turma?.ingressante_id
+    );
+
+    const vinculadas = ingresso
+        ? links.filter(l => l.curriculo_id === ingresso.curriculo_id)
+        : [];
+
+    disciplinaOferta.innerHTML = opts(vinculadas, 'id', l => {
+        const d = discs.find(x => x.id === l.disciplina_id);
+
+        return `${d?.codigo || ''} - ${d?.nome || ''} (Período ${l.periodo})`;
+    });
+
+    disciplinaOferta.disabled = !ingresso;
+}
+
+turmaOferta.addEventListener('change', atualizarDisciplinasOferta);
+atualizarDisciplinasOferta();
+   registrarEnvio($('#wf-off-gen'), async () => {
       const selected=[...document.querySelectorAll('[name="wf-off-period"]:checked')].map(x=>+x.value);if(!selected.length)throw Error('Selecione ao menos um período letivo.');let created=0;const novas=[];for(const t of turmas.filter(x=>selected.includes(x.periodo_id))){const ing=ings.find(x=>x.id===t.ingressante_id),cur=currs.find(x=>x.id===ing?.curriculo_id);for(const dc of links.filter(x=>x.curriculo_id===cur?.id&&x.periodo===t.fase&&x.periodo!==0)){if(offers.some(o=>o.turma_id===t.id&&o.disciplina_curriculo_id===dc.id))continue;novas.push({turma_id:t.id,disciplina_curriculo_id:dc.id,situacao:'ativa'});created++;}}await repo().transacao(async t=>{for(const registro of novas)await t.salvar('oferta_disciplina_turma',registro);});await atualizarAposSalvar(renderOffers, `${created} oferta(s) criada(s).`);
     });
     registrarEnvio($('#wf-off-manual'), async () => {
-      const turma_id=+$('#wf-off-turma').value,disciplina_curriculo_id=+$('#wf-off-link').value,t=turmas.find(x=>x.id===turma_id),ing=ings.find(x=>x.id===t?.ingressante_id),link=links.find(x=>x.id===disciplina_curriculo_id);if(!link||link.periodo!==0||link.curriculo_id!==ing?.curriculo_id)throw Error('A disciplina precisa pertencer ao currículo da turma e estar no período 0.');if(offers.some(o=>o.turma_id===turma_id&&o.disciplina_curriculo_id===disciplina_curriculo_id))throw Error('Essa oferta já existe.');await repo().add('oferta_disciplina_turma',{turma_id,disciplina_curriculo_id,situacao:'ativa'});await atualizarAposSalvar(renderOffers, 'Oferta manual cadastrada.');
+      const turma_id=+$('#wf-off-turma').value,disciplina_curriculo_id=+$('#wf-off-link').value,t=turmas.find(x=>x.id===turma_id),ing=ings.find(x=>x.id===t?.ingressante_id),link=links.find(x=>x.id===disciplina_curriculo_id);if (!link || !ing || link.curriculo_id !== ing.curriculo_id) {
+    throw Error('A disciplina precisa pertencer ao currículo da turma.');
+}if(offers.some(o=>o.turma_id===turma_id&&o.disciplina_curriculo_id===disciplina_curriculo_id))throw Error('Essa oferta já existe.');await repo().add('oferta_disciplina_turma',{turma_id,disciplina_curriculo_id,situacao:'ativa'});await atualizarAposSalvar(renderOffers, 'Oferta manual cadastrada.');
     });
   }
   async function renderAllocations(){
     const [offers,teachers,turmas,links,discs,ings,periods,allocs]=await Promise.all(['oferta_disciplina_turma','professor','turma','disciplina_curriculo','disciplina','turma_ingressante','periodo_letivo','professor_oferta_disciplina_turma'].map(all));
     const offerLabel=o=>{const t=turmas.find(x=>x.id===o.turma_id),dc=links.find(x=>x.id===o.disciplina_curriculo_id),d=discs.find(x=>x.id===dc?.disciplina_id),p=periods.find(x=>x.id===t?.periodo_id);return `${d?.codigo||''} ${d?.nome||''} — Turma ${t?.numero||''} — ${labelPeriodo(p)}`;};
-    const rows=allocs.map(a=>{const p=teachers.find(x=>x.id===a.professor_id),o=offers.find(x=>x.id===a.oferta_id);return `<tr><td>${escapeHtml(p?.nome)} ${escapeHtml(p?.sobrenome)}</td><td>${escapeHtml(offerLabel(o||{}))}</td><td>${a.aulas??'—'}</td>${action('professor_oferta_disciplina_turma',a.id)}</tr>`}).join('');
-    shell('alocar-professor','Alocar professores','Associe um ou mais docentes a cada oferta de disciplina.',panel('Nova alocação',`<form id="wf-alloc"><div class="form-grid"><div class="field"><label>Oferta</label><select id="wf-alloc-offer" required>${opts(offers,'id',offerLabel)}</select></div><div class="field"><label>Professor</label><select id="wf-alloc-prof" required>${opts(teachers,'id',p=>`${p.nome} ${p.sobrenome}`)}</select></div><div class="field"><label>Aulas atribuídas</label><input id="wf-alloc-hours" type="number" min="0" step="0.5" required></div></div><div class="form-actions"><button type="submit" class="btn btn-primary">Salvar alocação</button></div></form>`)+panel('Alocações atuais',table(['Professor','Oferta / turma / período','Aulas','Ações'],rows)));
+    const rows=allocs.map(a=>{const p=teachers.find(x=>x.id===a.professor_id),o=offers.find(x=>x.id===a.oferta_id);return `<tr><td>${escapeHtml(p?.nome)} ${escapeHtml(p?.sobrenome)}</td><td>${escapeHtml(offerLabel(o||{}))}</td><td>${a.aulas??'—'}</td><td>${a.id}</td><td>${a.id}</td>${action('professor_oferta_disciplina_turma',a.id)}</tr>`}).join('');
+    shell('alocar-professor','Alocar professores','Associe um ou mais docentes a cada oferta de disciplina.',panel('Nova alocação',`<form id="wf-alloc"><div class="form-grid"><div class="field"><label>Oferta</label><select id="wf-alloc-offer" required>${opts(offers,'id',offerLabel)}</select></div><div class="field"><label>Professor</label><select id="wf-alloc-prof" required>${opts(teachers,'id',p=>`${p.nome} ${p.sobrenome}`)}</select></div><div class="field"><label>Aulas atribuídas</label><input id="wf-alloc-hours" type="number" min="0" step="0.5" required></div></div><div class="form-actions"><button type="submit" class="btn btn-primary">Salvar alocação</button></div></form>`)+panel('Alocações atuais',table(['Professor','Oferta / turma / período','Aulas','ID','Ações'],rows)));
     registrarEnvio($('#wf-alloc'), async () => {
       const professor_id=+$('#wf-alloc-prof').value,oferta_id=+$('#wf-alloc-offer').value,aulas=+$('#wf-alloc-hours').value;await repo().add('professor_oferta_disciplina_turma',{professor_id,oferta_id,aulas});await atualizarAposSalvar(renderAllocations, 'Professor alocado.');
     });
   }
   async function renderWorkload(){
     const [allocs,teachers,offers,turmas,links,discs,periods]=await Promise.all(['professor_oferta_disciplina_turma','professor','oferta_disciplina_turma','turma','disciplina_curriculo','disciplina','periodo_letivo'].map(all));
-    const rows=teachers.map(p=>{const own=allocs.filter(a=>a.professor_id===p.id),sum=own.reduce((s,a)=>s+Number(a.aulas||0),0);return `<tr><td>${escapeHtml(p.nome)} ${escapeHtml(p.sobrenome)}</td><td>${sum}</td><td>${p.horas_min??'—'}</td><td>${p.horas_med??'—'}</td><td>${p.horas_max??'—'}</td><td>${own.length}</td></tr>`}).join('');
-    const detail=allocs.map(a=>{const p=teachers.find(x=>x.id===a.professor_id),o=offers.find(x=>x.id===a.oferta_id),t=turmas.find(x=>x.id===o?.turma_id),dc=links.find(x=>x.id===o?.disciplina_curriculo_id),d=discs.find(x=>x.id===dc?.disciplina_id),period=periods.find(x=>x.id===t?.periodo_id);return `<tr><td>${escapeHtml(p?.nome)} ${escapeHtml(p?.sobrenome)}</td><td>${escapeHtml(d?.nome)}</td><td>${t?.numero||''}</td><td>${escapeHtml(labelPeriodo(period))}</td><td>${a.aulas||0}</td></tr>`}).join('');
-    shell('cargas','Cargas horárias','Relatório calculado a partir das alocações efetivamente cadastradas.',panel('Resumo por professor',table(['Professor','Aulas alocadas','Mínimo','Média','Máximo','Ofertas'],rows))+panel('Detalhamento das alocações',table(['Professor','Disciplina','Turma','Período','Aulas'],detail)));
+    const rows=teachers.map(p=>{const own=allocs.filter(a=>a.professor_id===p.id),sum=own.reduce((s,a)=>s+Number(a.aulas||0),0);return `<tr><td>${escapeHtml(p.nome)} ${escapeHtml(p.sobrenome)}</td><td>${sum}</td><td>${p.horas_min??'—'}</td><td>${p.horas_med??'—'}</td><td>${p.horas_max??'—'}</td><td>${own.length}</td><td>${p.id}</td></tr>`}).join('');
+    const detail=allocs.map(a=>{const p=teachers.find(x=>x.id===a.professor_id),o=offers.find(x=>x.id===a.oferta_id),t=turmas.find(x=>x.id===o?.turma_id),dc=links.find(x=>x.id===o?.disciplina_curriculo_id),d=discs.find(x=>x.id===dc?.disciplina_id),period=periods.find(x=>x.id===t?.periodo_id);return `<tr><td>${escapeHtml(p?.nome)} ${escapeHtml(p?.sobrenome)}</td><td>${escapeHtml(d?.nome)}</td><td>${t?.numero||''}</td><td>${escapeHtml(labelPeriodo(period))}</td><td>${a.aulas||0}</td><td>${a.id}</td></tr>`}).join('');
+    shell('cargas','Cargas horárias','Relatório calculado a partir das alocações efetivamente cadastradas.',panel('Resumo por professor',table(['Professor','Aulas alocadas','Mínimo','Média','Máximo','Ofertas','ID'],rows))+panel('Detalhamento das alocações',table(['Professor','Disciplina','Turma','Período','Aulas','ID'],detail)));
   }
   async function editarRegistroDialogo(store, id) {
     const dedicado = Object.entries(window.SistemaCrudPresenter.config).find(([,c])=>c.store===store);
@@ -827,9 +952,33 @@ const pageLabels = {
 };
 function showToast(message) {
     let toast = $("#toast");
-    if (!toast) { toast = document.createElement("div"); toast.id = "toast"; toast.className = "toast"; toast.setAttribute("role", "status"); document.body.appendChild(toast); }
-    toast.textContent = message; toast.classList.add("show"); clearTimeout(window.toastTimer);
-    window.toastTimer = setTimeout(() => toast.classList.remove("show"), 3000);
+
+    if (!toast) {
+        toast = document.createElement("div");
+        toast.id = "toast";
+        toast.className = "toast";
+        document.body.appendChild(toast);
+    }
+
+    toast.textContent = "";
+
+    const texto = document.createElement("span");
+    texto.setAttribute("role", "status");
+    texto.textContent = message;
+
+    const botao = document.createElement("button");
+    botao.type = "button";
+    botao.className = "toast-close";
+    botao.textContent = "Fechar";
+
+    botao.addEventListener("click", () => {
+        toast.classList.remove("show");
+        toast.hidden = true;
+    });
+
+    toast.append(texto, botao);
+    toast.hidden = false;
+    toast.classList.add("show");
 }
 function parseRoute() {
     const raw = location.hash.replace(/^#/, "") || "inicio";

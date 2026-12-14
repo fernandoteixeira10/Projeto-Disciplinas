@@ -860,3 +860,33 @@ input[type="checkbox"], input[type="radio"] {
 .curriculos-contexto[hidden] { display: none; }
 
 .aviso-banco { position: sticky; top: 0; z-index: 9999; padding: 12px 24px; margin: 0; background: #fff0ee; color: #9b2727; border-bottom: 1px solid #d39b95; font-weight: 600; }
+/* Notificações persistentes */
+#toast.show {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    pointer-events: auto;
+}
+
+#toast[hidden] {
+    display: none;
+}
+
+#toast > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.toast-close {
+    background: transparent;
+    color: white;
+    border: 1px solid white;
+    border-radius: 4px;
+    padding: 6px 12px;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.toast-close:hover {
+    background: rgba(255, 255, 255, 0.2);
+}

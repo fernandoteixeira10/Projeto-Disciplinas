@@ -194,7 +194,6 @@ turma: { rotulo: "turma", campos: { ingressante_id: fk("turma_ingressante"), per
         const ingresso = turma ? await obter(t, "turma_ingressante", turma.ingressante_id) : null;
         if (!turma || !vinculo || !ingresso) throw new Error("Turma ou vínculo curricular inválido para a oferta.");
         if (Number(ingresso.curriculo_id) !== Number(vinculo.curriculo_id)) throw new Error("A disciplina não pertence ao currículo da turma.");
-        if (Number(vinculo.periodo) !== 0 && Number(vinculo.periodo) !== Number(turma.fase)) throw new Error("A disciplina não corresponde à fase atual da turma.");
     };
     esquema.professor_oferta_disciplina_turma.antesDeSalvar = async (t, r, anterior) => {
         const professor = await obter(t, "professor", r.professor_id);
