@@ -195,13 +195,10 @@ turma: { rotulo: "turma", campos: { ingressante_id: fk("turma_ingressante"), per
         if (!turma || !vinculo || !ingresso) throw new Error("Turma ou vínculo curricular inválido para a oferta.");
         if (Number(ingresso.curriculo_id) !== Number(vinculo.curriculo_id)) throw new Error("A disciplina não pertence ao currículo da turma.");
     };
-    esquema.professor_oferta_disciplina_turma.antesDeSalvar = async (t, r, anterior) => {
-        const professor = await obter(t, "professor", r.professor_id);
-        if (!professor) throw new Error("Professor não encontrado.");
-        const alocacoes = await t.all("professor_oferta_disciplina_turma");
-        const total = alocacoes.filter(x => Number(x.professor_id) === Number(r.professor_id) && Number(x.id) !== Number(anterior?.id)).reduce((s, x) => s + Number(x.aulas || 0), 0) + Number(r.aulas || 0);
-        if (professor.horas_max != null && total > Number(professor.horas_max)) throw new Error(`Esta alocação ultrapassa a carga máxima do professor. Limite: ${professor.horas_max}; total com a nova alocação: ${total}. Revise a quantidade de aulas.`);
-    };
+    esquema.professor_oferta_disciplina_turma.antesDeSalvar = async (t, r) => {
+    const professor = await obter(t, "professor", r.professor_id);
+    if (!professor) throw new Error("Professor não encontrado.");
+};
     window.SistemaSchema = { esquema, helpers: { texto, numero, data, opcao, fk } };
 })();
 

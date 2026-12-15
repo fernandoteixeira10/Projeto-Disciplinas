@@ -808,7 +808,48 @@ atualizarDisciplinasOferta();
   async function renderAllocations(){
     const [offers,teachers,turmas,links,discs,ings,periods,allocs]=await Promise.all(['oferta_disciplina_turma','professor','turma','disciplina_curriculo','disciplina','turma_ingressante','periodo_letivo','professor_oferta_disciplina_turma'].map(all));
     const offerLabel=o=>{const t=turmas.find(x=>x.id===o.turma_id),dc=links.find(x=>x.id===o.disciplina_curriculo_id),d=discs.find(x=>x.id===dc?.disciplina_id),p=periods.find(x=>x.id===t?.periodo_id);return `${d?.codigo||''} ${d?.nome||''} — Turma ${t?.numero||''} — ${labelPeriodo(p)}`;};
-    const rows=allocs.map(a=>{const p=teachers.find(x=>x.id===a.professor_id),o=offers.find(x=>x.id===a.oferta_id);return `<tr><td>${escapeHtml(p?.nome)} ${escapeHtml(p?.sobrenome)}</td><td>${escapeHtml(offerLabel(o||{}))}</td><td>${a.aulas??'—'}</td><td>${a.id}</td><td>${a.id}</td>${action('professor_oferta_disciplina_turma',a.id)}</tr>`}).join('');
+ const totaisPorOferta = new Map();
+
+for (const alocacao of allocs) {
+    const idOferta = Number(alocacao.oferta_id);
+    const totalAtual = totaisPorOferta.get(idOferta) || 0;
+
+    totaisPorOferta.set(
+        idOferta,
+        totalAtual + Number(alocacao.aulas || 0)
+    );
+}
+    const rows = allocs.map(a => {
+    const p = teachers.find(x => x.id === a.professor_id);
+    const o = offers.find(x => x.id === a.oferta_id);
+    const dc = links.find(x => x.id === o?.disciplina_curriculo_id);
+    const d = discs.find(x => x.id === dc?.disciplina_id);
+
+    const totalAlocado = totaisPorOferta.get(Number(a.oferta_id)) || 0;
+    const totalDisciplina = Number(d?.total_aulas);
+
+    const temTotal = d?.total_aulas != null &&
+        d.total_aulas !== '' &&
+        Number.isFinite(totalDisciplina);
+
+    const inconsistente = !temTotal ||
+        Math.abs(totalAlocado - totalDisciplina) > 0.000000001;
+
+    const aviso = !temTotal
+        ? 'Total de aulas da disciplina não informado.'
+        : `Divergência: ${totalAlocado} de ${totalDisciplina} aulas atribuídas na oferta.`;
+
+    return `<tr class="${inconsistente ? 'alocacao-inconsistente' : ''}">
+        <td>${escapeHtml(p?.nome)} ${escapeHtml(p?.sobrenome)}</td>
+        <td>
+            ${escapeHtml(offerLabel(o || {}))}
+            ${inconsistente ? `<small class="alocacao-alerta">${escapeHtml(aviso)}</small>` : ''}
+        </td>
+        <td>${escapeHtml(a.aulas ?? '—')}</td>
+        <td>${a.id}</td>
+        ${action('professor_oferta_disciplina_turma', a.id)}
+    </tr>`;
+}).join('');
     shell('alocar-professor','Alocar professores','Associe um ou mais docentes a cada oferta de disciplina.',panel('Nova alocação',`<form id="wf-alloc"><div class="form-grid"><div class="field"><label>Oferta</label><select id="wf-alloc-offer" required>${opts(offers,'id',offerLabel)}</select></div><div class="field"><label>Professor</label><select id="wf-alloc-prof" required>${opts(teachers,'id',p=>`${p.nome} ${p.sobrenome}`)}</select></div><div class="field"><label>Aulas atribuídas</label><input id="wf-alloc-hours" type="number" min="0" step="0.5" required></div></div><div class="form-actions"><button type="submit" class="btn btn-primary">Salvar alocação</button></div></form>`)+panel('Alocações atuais',table(['Professor','Oferta / turma / período','Aulas','ID','Ações'],rows)));
     registrarEnvio($('#wf-alloc'), async () => {
       const professor_id=+$('#wf-alloc-prof').value,oferta_id=+$('#wf-alloc-offer').value,aulas=+$('#wf-alloc-hours').value;await repo().add('professor_oferta_disciplina_turma',{professor_id,oferta_id,aulas});await atualizarAposSalvar(renderAllocations, 'Professor alocado.');
@@ -1004,6 +1045,207 @@ async function navigate() {
     if (pageKey === "importar-exportar") setupBackup();
     if (pageKey === "inicio") await Promise.all($$("[data-contagem]").map(async el => { el.textContent = (await window.SistemaDatabase.repository.all(el.dataset.contagem)).length; }));
 }
+/* Item 18 - Ordenacao das tabelas */
+
+const comparadorTabela = new Intl.Collator('pt-BR', {
+    numeric: true,
+    sensitivity: 'base'
+});
+
+function cabecalhoOrdenavel(th) {
+    const nome = th.textContent.trim();
+
+    return !['Ações', 'Currículos', 'Turnos disponíveis'].includes(nome);
+}
+
+function compararValoresTabela(a, b) {
+    const formatoNumero = /^-?\d+([.,]\d+)?$/;
+
+    if (formatoNumero.test(a) && formatoNumero.test(b)) {
+        return Number(a.replace(',', '.')) -
+               Number(b.replace(',', '.'));
+    }
+
+    return comparadorTabela.compare(a, b);
+}
+
+function ordenarTabelaPorColuna(th) {
+    if (!cabecalhoOrdenavel(th)) return;
+
+    const tabela = th.closest('table');
+    const corpo = tabela.tBodies[0];
+
+    if (!corpo) return;
+
+    const coluna = th.cellIndex;
+
+    const linhas = Array.from(corpo.rows).filter(
+        linha => linha.cells.length === th.parentElement.cells.length
+    );
+
+    if (!linhas.length) return;
+
+    const crescente = th.getAttribute('aria-sort') !== 'ascending';
+
+    linhas.sort((linhaA, linhaB) => {
+        const a = linhaA.cells[coluna].textContent.trim();
+        const b = linhaB.cells[coluna].textContent.trim();
+
+        const vazioA = a === '' || a === '—';
+        const vazioB = b === '' || b === '—';
+
+        if (vazioA && vazioB) return 0;
+        if (vazioA) return 1;
+        if (vazioB) return -1;
+
+        const resultado = compararValoresTabela(a, b);
+
+        return crescente ? resultado : -resultado;
+    });
+
+    linhas.forEach(linha => corpo.appendChild(linha));
+
+    tabela.querySelectorAll('thead th').forEach(cabecalho => {
+        cabecalho.removeAttribute('aria-sort');
+    });
+
+    th.setAttribute(
+        'aria-sort',
+        crescente ? 'ascending' : 'descending'
+    );
+}
+
+document.addEventListener('click', event => {
+
+    const th = event.target.closest('.app-page .table-wrap thead tr:first-child th');
+    if (th) ordenarTabelaPorColuna(th);
+});
+
+function prepararCabecalhosOrdenaveis() {
+    prepararFiltrosColuna();
+    document.querySelectorAll(
+        '.app-page .table-wrap thead tr:first-child th'
+    ).forEach(th => {
+        if (!cabecalhoOrdenavel(th)) return;
+        if (th.classList.contains('cabecalho-ordenavel')) return;
+
+        const nome = th.textContent.trim();
+
+        const botao = document.createElement('button');
+        botao.type = 'button';
+        botao.className = 'botao-ordenacao';
+        botao.textContent = nome;
+        botao.title = `Ordenar por ${nome}`;
+
+        th.classList.add('cabecalho-ordenavel');
+        th.replaceChildren(botao);
+    });
+}
+
+const observadorTabelas = new MutationObserver(() => {
+    prepararCabecalhosOrdenaveis();
+});
+
+observadorTabelas.observe(document.body, {
+    childList: true,
+    subtree: true
+});
+
+prepararCabecalhosOrdenaveis();
+
+/* Item 18 - Filtros individuais por coluna */
+
+function normalizarFiltro(valor) {
+    return String(valor)
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLocaleLowerCase('pt-BR')
+        .trim();
+}
+
+function aplicarFiltrosColuna(tabela) {
+    const filtros = tabela.querySelectorAll('.filtro-coluna');
+
+    const corpo = tabela.tBodies[0];
+
+    if (!corpo) return;
+
+    Array.from(corpo.rows).forEach(linha => {
+        if (linha.cells.length !== tabela.tHead.rows[0].cells.length) return;
+
+        const corresponde = Array.from(filtros).every(filtro => {
+            const coluna = Number(filtro.dataset.coluna);
+            const valor = linha.cells[coluna]?.textContent || '';
+
+            return normalizarFiltro(valor).includes(
+                normalizarFiltro(filtro.value)
+            );
+        });
+
+        linha.classList.toggle('oculto-filtro-coluna', !corresponde);
+    });
+
+    const contador = tabela.closest("[id^='table-holder-']")
+        ?.querySelector('.muted');
+
+    const quantidade = Array.from(corpo.rows).filter(linha =>
+        linha.cells.length === tabela.tHead.rows[0].cells.length &&
+        !linha.classList.contains('oculto-filtro-coluna') &&
+        !linha.hidden
+    ).length;
+
+    const mensagem = `Mostrando ${quantidade} registro(s).`;
+
+    if (contador && contador.textContent !== mensagem) {
+        contador.textContent = mensagem;
+    }
+}
+
+
+function prepararFiltrosColuna() {
+    document.querySelectorAll('.app-page .table-wrap table').forEach(tabela => {
+        const cabecalho = tabela.tHead;
+
+        if (!cabecalho?.rows.length) return;
+        const filtrosExistentes = cabecalho.querySelector('.filtros-coluna');
+
+if (filtrosExistentes &&
+    filtrosExistentes.cells.length !== cabecalho.rows[0].cells.length) {
+    filtrosExistentes.remove();
+}
+        if (!cabecalho.querySelector('.filtros-coluna')) {
+            const linha = document.createElement('tr');
+            linha.className = 'filtros-coluna';
+
+            Array.from(cabecalho.rows[0].cells).forEach((th, indice) => {
+                const celula = document.createElement('th');
+
+                if (cabecalhoOrdenavel(th)) {
+                    const input = document.createElement('input');
+
+                    input.type = 'search';
+                    input.className = 'filtro-coluna';
+                    input.placeholder = 'Filtrar...';
+                    input.dataset.coluna = indice;
+                    input.setAttribute('aria-label', `Filtrar por ${th.textContent.trim()}`);
+
+                    input.addEventListener('input', () => {
+                        aplicarFiltrosColuna(tabela);
+                    });
+
+                    celula.appendChild(input);
+                }
+
+                linha.appendChild(celula);
+            });
+
+            cabecalho.appendChild(linha);
+        }
+
+        aplicarFiltrosColuna(tabela);
+    });
+}
+
 let backupBound = false;
 function setupBackup() {
     if (backupBound) return; backupBound = true;
