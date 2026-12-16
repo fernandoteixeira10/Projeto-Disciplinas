@@ -215,7 +215,7 @@
       <strong id="versao-banco" role="status">IndexedDB · Carregando...</strong>
     </div>
   </div>
-  <small id="versao-sistema">Sistema v6.2</small>
+  <small id="versao-sistema">Sistema v6.3</small>
 </div>
 <div class="sidebar-foot">
 <span class="mini-avatar">
@@ -1258,6 +1258,7 @@
 <option value="json">JSON</option>
 </select>
 <button class="btn btn-primary" id="export-button" type="button">Exportar backup JSON</button>
+<button class="btn btn-outline" id="export-csv-button" type="button">Exportar toda a base em CSV</button>
 </div>
 <div class="note">
          O arquivo JSON inclui as tabelas do banco local, inclusive as associações.
@@ -1399,7 +1400,35 @@
 <div aria-live="polite" class="toast" id="toast" role="status">
 </div>
 
+<!-- Item 16 - Visualização dos dados brutos -->
+<dialog id="dialog-dados-brutos" aria-labelledby="titulo-dados-brutos">
 
+    <div class="dados-brutos-cabecalho">
+        <h2 id="titulo-dados-brutos">Dados brutos</h2>
+
+        <button type="button" class="btn btn-outline"
+                id="fechar-dados-brutos">
+            Fechar
+        </button>
+    </div>
+
+    <div class="dados-brutos-tabela">
+        <table id="tabela-dados-brutos">
+            <thead></thead>
+            <tbody></tbody>
+        </table>
+    </div>
+
+    <div class="dados-brutos-rodape">
+        <span id="contagem-dados-brutos"></span>
+
+        <button type="button" class="btn btn-primary"
+                id="exportar-dados-csv">
+            Exportar CSV
+        </button>
+    </div>
+
+</dialog>
 <script src="js/db.js"></script>
 <script src="js/app.js"></script>
 </body>
